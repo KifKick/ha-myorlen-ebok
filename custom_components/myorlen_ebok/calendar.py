@@ -40,6 +40,10 @@ def invoice_event(data: MyOrlenData, invoice: Invoice) -> CalendarEvent | None:
         f"Kwota faktury: {pln(invoice.gross_amount)}",
         f"Do zapłaty: {pln(invoice.to_pay)}",
     ]
+    if invoice.issue_date:
+        lines.append(f"Data wystawienia: {invoice.issue_date:%d.%m.%Y}")
+    if seen := data.first_seen.get(invoice.number):
+        lines.append(f"Pojawiło się w HA: {dt_util.as_local(seen):%d.%m.%Y %H:%M}")
     if invoice.period_start and invoice.period_end:
         lines.append(f"Okres: {invoice.period_start:%d.%m.%Y} - {invoice.period_end:%d.%m.%Y}")
     if invoice.wear_m3:

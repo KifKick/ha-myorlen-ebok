@@ -57,7 +57,7 @@ Tytuły wydarzeń:
 - `Orlen gaz: 27,40 zł zapłacone, czeka na zaksięgowanie`
 - `Orlen gaz: faktura 27,40 zł opłacona`
 
-W opisie: numer faktury, kwoty, okres, zużycie, data zapłaty w eBOK, data płatności automatycznej, rachunek do przelewu (dla nieopłaconych) i status eBOK. Przypomnienie, które sprawdza „do zapłaty”, pomija faktury już opłacone:
+W opisie: numer faktury, kwoty, data wystawienia, kiedy faktura pojawiła się w Home Assistant (`Pojawiło się w HA`), okres, zużycie, data zapłaty w eBOK, data płatności automatycznej, rachunek do przelewu (dla nieopłaconych) i status eBOK. Czasu pojawienia się nie ma przy fakturach, które były już w eBOK, gdy integracja zaczęła go zapisywać (od wersji 0.1.2). Przypomnienie, które sprawdza „do zapłaty”, pomija faktury już opłacone:
 
 ```yaml
 triggers:

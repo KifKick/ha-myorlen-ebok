@@ -11,6 +11,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -49,6 +50,9 @@ class MyOrlenData:
     automatic_payment: dict[str, date] = field(default_factory=dict)
     bill_estimates: dict[str, BillEstimate | None] = field(default_factory=dict)
     monthly_usage: dict[str, list[MonthlyUsage]] = field(default_factory=dict)
+    # When Home Assistant first saw each invoice (number -> time); None for
+    # invoices that were already listed before this was tracked.
+    first_seen: dict[str, datetime | None] = field(default_factory=dict)
 
     def meter_invoices(self, meter: Meter) -> list[Invoice]:
         """The meter's invoices, credit notes excluded, newest first."""
@@ -64,6 +68,14 @@ class MyOrlenData:
         """The meter's agreement, an active one first."""
         matching = [a for a in self.agreements if a.meter_number == meter.number]
         return next((a for a in matching if a.active), matching[0] if matching else None)
+
+
+STORAGE_VERSION = 1
+
+
+def create_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    """When each invoice first showed up."""
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
 
 
 class MyOrlenCoordinator(DataUpdateCoordinator[MyOrlenData]):
@@ -84,6 +96,11 @@ class MyOrlenCoordinator(DataUpdateCoordinator[MyOrlenData]):
             ),
         )
         self.client = client
+        self._store = create_store(hass, entry.entry_id)
+        self._stored: dict[str, Any] = {}
+
+    async def _async_setup(self) -> None:
+        self._stored = await self._store.async_load() or {}
 
     async def _async_update_data(self) -> MyOrlenData:
         try:
@@ -99,7 +116,21 @@ class MyOrlenCoordinator(DataUpdateCoordinator[MyOrlenData]):
 
         for meter, months in data.monthly_usage.items():
             async_import_monthly_usage(self.hass, meter, months)
+        data.first_seen = self._first_seen(data.invoices)
+        await self._store.async_save(self._stored)
         return data
+
+    def _first_seen(self, invoices: list[Invoice]) -> dict[str, datetime | None]:
+        """Remember when each invoice first showed up; forget unlisted ones."""
+        known = self._stored.get("first_seen")
+        # First run: invoices already listed get no time - we don't know it.
+        stamp = None if known is None else dt_util.utcnow().isoformat()
+        stored = {i.number: (known or {}).get(i.number, stamp) for i in invoices}
+        self._stored["first_seen"] = stored
+        return {
+            number: dt_util.parse_datetime(value) if value else None
+            for number, value in stored.items()
+        }
 
     async def _optional[T](self, name: str, fetch: Callable[[], Awaitable[T]], previous: T) -> T:
         """Extra data: on failure keep what the last update had."""

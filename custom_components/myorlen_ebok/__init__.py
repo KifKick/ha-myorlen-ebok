@@ -15,7 +15,7 @@ from .api import MyOrlenClient
 from .auth import OrlenIdAuth
 from .config_flow import create_auth
 from .const import CONF_AUTH_METHOD, CONF_SESSION, DOMAIN, ORLEN_ID_KEEPALIVE
-from .coordinator import MyOrlenConfigEntry, MyOrlenCoordinator
+from .coordinator import MyOrlenConfigEntry, MyOrlenCoordinator, create_store
 from .errors import MyOrlenAuthError, MyOrlenError
 from .frontend import async_register_card
 from .services import async_setup_services
@@ -64,6 +64,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: MyOrlenConfigEntry) -> 
 
 
 @callback
+async def async_remove_entry(hass: HomeAssistant, entry: MyOrlenConfigEntry) -> None:
+    """Delete the first-seen times."""
+    await create_store(hass, entry.entry_id).async_remove()
+
+
 def _store_session(hass: HomeAssistant, entry: MyOrlenConfigEntry, auth: OrlenIdAuth) -> None:
     """Keep the OrlenID cookies, so a restart does not cost an SMS code."""
     session = auth.export_session()

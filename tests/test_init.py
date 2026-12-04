@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import MagicMock
 
 from freezegun.api import FrozenDateTimeFactory
@@ -9,6 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -79,6 +81,35 @@ async def test_calendar(
     assert "Płatność automatyczna: 15.11.2026" in events["2026-11-16"]["description"]
     assert "Zapłacono w eBOK: 10.11.2026" in events["2026-11-16"]["description"]
     assert events["2026-10-16"]["summary"] == "Orlen gaz: faktura 27,40 zł opłacona"
+    # First run: invoices already listed don't get an "appeared" time.
+    assert "Pojawiło się w HA" not in events["2026-11-16"]["description"]
+    assert "Data wystawienia: " in events["2026-11-16"]["description"]
+
+
+async def test_calendar_first_seen(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+    hass_storage: dict[str, Any],
+) -> None:
+    """Invoices that show up after tracking started get the time they appeared."""
+    hass_storage[f"{DOMAIN}.{config_entry.entry_id}"] = {
+        "version": 1,
+        "key": f"{DOMAIN}.{config_entry.entry_id}",
+        "data": {"first_seen": {}},
+    }
+    await _setup(hass, config_entry)
+    response = await hass.services.async_call(
+        "calendar",
+        "get_events",
+        {"start_date_time": "2026-11-01T00:00:00", "end_date_time": "2026-12-01T00:00:00"},
+        target={"entity_id": f"calendar.{PREFIX}_faktury"},
+        blocking=True,
+        return_response=True,
+    )
+    event = response[f"calendar.{PREFIX}_faktury"]["events"][0]
+    appeared = dt_util.as_local(dt_util.utcnow())
+    assert f"Pojawiło się w HA: {appeared:%d.%m.%Y %H:%M}" in event["description"]
 
 
 async def test_optional_failure_keeps_entities(
