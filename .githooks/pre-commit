@@ -1,0 +1,29 @@
+#!/bin/sh
+# Refuses a commit whose card bundle does not match the integration version or
+# the card sources. HACS and the Marketplace install the repository as it is,
+# so the bundle must be committed and current (CI checks the same thing).
+#
+# Enable once per clone:  git config core.hooksPath .githooks
+
+BUNDLE=custom_components/myorlen_ebok/frontend/myorlen-ebok-card.js
+
+git diff --cached --name-only |
+  grep -qE '^(custom_components/myorlen_ebok/manifest\.json|frontend/(src/|build\.mjs|package(-lock)?\.json))' ||
+  exit 0
+
+if [ ! -d frontend/node_modules ]; then
+  echo "pre-commit: run 'npm ci' in frontend/ first, the card bundle has to be rebuilt." >&2
+  exit 1
+fi
+
+(cd frontend && npm run --silent build >/dev/null 2>&1) || {
+  echo "pre-commit: building the card failed, run 'npm run build' in frontend/." >&2
+  exit 1
+}
+
+if ! git diff --quiet -- "$BUNDLE"; then
+  echo "pre-commit: the card bundle was out of date and has been rebuilt." >&2
+  echo "            Review it and stage it:  git add $BUNDLE" >&2
+  echo "            (Unstaged changes in frontend/ also end up in the build.)" >&2
+  exit 1
+fi
