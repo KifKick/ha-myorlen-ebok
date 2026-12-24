@@ -1,0 +1,6 @@
+# Automatyczny opis wydania: aktualizacje workflow od Dependabota nie zmieniają integracji.
+changelog:
+  exclude:
+    authors:
+      - dependabot
+      - dependabot[bot]

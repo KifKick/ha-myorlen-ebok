@@ -2,5 +2,7 @@
   "name": "myORLEN eBOK",
   "country": ["PL"],
   "homeassistant": "2025.10.0",
-  "render_readme": true
+  "render_readme": true,
+  "zip_release": true,
+  "filename": "myorlen_ebok.zip"
 }
