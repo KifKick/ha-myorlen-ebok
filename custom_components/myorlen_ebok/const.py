@@ -15,7 +15,7 @@ CONF_SESSION: Final = "session"
 CONF_MFA_CODE: Final = "mfa_code"
 CONF_UPDATE_INTERVAL: Final = "update_interval"  # hours
 
-AUTH_PASSWORD: Final = "password"  # /auth/login, e-mail or customer number + password
+AUTH_PASSWORD: Final = "password"  # /auth/login-v3, e-mail or customer number + password
 AUTH_ORLEN_ID: Final = "orlen_id"  # OrlenID single sign-on, may ask for an SMS code
 
 DEFAULT_UPDATE_INTERVAL: Final = 6

@@ -1,4 +1,4 @@
-"""Login to eBOK: password (/auth/login) or OrlenID single sign-on.
+"""Login to eBOK: password (/auth/login-v3) or OrlenID single sign-on.
 
 Both end with an eBOK API token sent as the AuthToken header. OrlenID is a
 Keycloak login reached through HTML forms; it may ask for an SMS code, and its
@@ -201,7 +201,7 @@ class PasswordAuth(EbokAuth):
         await self._fetch("GET", BASE_URL)  # session cookies
         page = await self._fetch(
             "POST",
-            f"{BASE_URL}/auth/login?api-version={API_VERSION}",
+            f"{BASE_URL}/auth/login-v3?api-version={API_VERSION}",
             json={
                 "identificator": self.username,
                 "accessPin": self.password,
@@ -215,6 +215,7 @@ class PasswordAuth(EbokAuth):
             raise MyOrlenAuthError("eBOK rejected the login or password")
         if page.status != 200:
             raise MyOrlenConnectionError(f"Login failed with HTTP {page.status}")
+        _require_json(page)
         token = _json_token(page.text)
         if not token:
             raise MyOrlenAuthError("eBOK rejected the login or password")
@@ -249,10 +250,14 @@ class OrlenIdAuth(EbokAuth):
         """Token for the current OrlenID session, None when it has expired."""
         page = await self._fetch(
             "GET",
-            f"{BASE_URL}/auth/get-auth-token?deviceId={self.device_id}&api-version={API_VERSION}",
+            f"{BASE_URL}/auth/get-auth-token-v2"
+            f"?deviceId={self.device_id}&api-version={API_VERSION}",
             headers={"Referer": f"{BASE_URL}/home"},
         )
-        return _json_token(page.text) if page.status == 200 else None
+        if page.status != 200:
+            return None
+        _require_json(page)
+        return _json_token(page.text)
 
     async def _start_sso(self) -> Page:
         """eBOK's OIDC entry point; follows the redirect to OrlenID."""
@@ -346,6 +351,19 @@ class OrlenIdAuth(EbokAuth):
 
 
 # --- helpers ---------------------------------------------------------------------
+
+
+def _require_json(page: Page) -> None:
+    """eBOK answers an unknown address with its home page and HTTP 200.
+
+    That means the API has moved, not that the credentials are wrong.
+    """
+    try:
+        json.loads(page.text)
+    except ValueError as err:
+        raise MyOrlenConnectionError(
+            f"{URL(page.url).path} did not return JSON, the eBOK API may have changed"
+        ) from err
 
 
 def _json_field(text: str, field: str) -> Any:

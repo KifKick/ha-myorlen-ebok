@@ -8,9 +8,9 @@ import pytest
 from yarl import URL
 
 from custom_components.myorlen_ebok import auth
-from custom_components.myorlen_ebok.auth import PasswordAuth
+from custom_components.myorlen_ebok.auth import OrlenIdAuth, PasswordAuth
 from custom_components.myorlen_ebok.const import BASE_URL
-from custom_components.myorlen_ebok.errors import MyOrlenAuthError
+from custom_components.myorlen_ebok.errors import MyOrlenAuthError, MyOrlenConnectionError
 
 LOGIN_PAGE = """
 <form id="kc-form-login" action="/realms/orlen/login-actions/authenticate?code=a&amp;x=1" method="post">
@@ -76,7 +76,7 @@ async def test_cookies_round_trip() -> None:
 
 async def test_password_login(hass, aioclient_mock) -> None:
     aioclient_mock.get(BASE_URL, text="")
-    aioclient_mock.post(f"{BASE_URL}/auth/login", json={"Token": "T1", "Code": 0})
+    aioclient_mock.post(f"{BASE_URL}/auth/login-v3", json={"Token": "T1", "Code": 0})
     session = async_create_clientsession(hass, cookie_jar=aiohttp.CookieJar())
     login = PasswordAuth(session, "user@example.com", "secret")
     assert await login.async_login() == "T1"
@@ -89,7 +89,32 @@ async def test_password_login(hass, aioclient_mock) -> None:
 @pytest.mark.parametrize(("status", "body"), [(401, {}), (200, {"Code": 2})])
 async def test_password_login_rejected(hass, aioclient_mock, status, body) -> None:
     aioclient_mock.get(BASE_URL, text="")
-    aioclient_mock.post(f"{BASE_URL}/auth/login", status=status, json=body)
+    aioclient_mock.post(f"{BASE_URL}/auth/login-v3", status=status, json=body)
     session = async_create_clientsession(hass, cookie_jar=aiohttp.CookieJar())
     with pytest.raises(MyOrlenAuthError):
         await PasswordAuth(session, "user@example.com", "bad").async_login()
+
+
+async def test_password_login_html_is_not_a_rejection(hass, aioclient_mock) -> None:
+    """A moved endpoint answers with the home page; do not ask for the password."""
+    aioclient_mock.get(BASE_URL, text="")
+    aioclient_mock.post(f"{BASE_URL}/auth/login-v3", text="<!doctype html><html></html>")
+    session = async_create_clientsession(hass, cookie_jar=aiohttp.CookieJar())
+    with pytest.raises(MyOrlenConnectionError):
+        await PasswordAuth(session, "user@example.com", "secret").async_login()
+
+
+async def test_orlen_id_stored_session(hass, aioclient_mock) -> None:
+    login = OrlenIdAuth(
+        async_create_clientsession(hass, cookie_jar=aiohttp.CookieJar()),
+        "user@example.com",
+        "secret",
+    )
+    url = f"{BASE_URL}/auth/get-auth-token-v2?deviceId={login.device_id}&api-version=3.0"
+    aioclient_mock.get(url, json={"Token": "T2"})
+    assert await login.async_login() == "T2"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(url, text="<!doctype html><html></html>")
+    with pytest.raises(MyOrlenConnectionError):
+        await login.async_login()
