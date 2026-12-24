@@ -119,12 +119,17 @@ class MyOrlenConfigFlow(ConfigFlow, domain=DOMAIN):
             self._token = await self._auth.async_login(interactive=True)
         except MyOrlenMfaRequired:
             return None
-        except MyOrlenAuthError:
+        except MyOrlenAuthError as err:
+            self._log_failure("login", err)
             return {"base": "invalid_auth"}
-        except MyOrlenError:
-            _LOGGER.debug("eBOK login failed", exc_info=True)
+        except MyOrlenError as err:
+            self._log_failure("login", err)
             return {"base": "cannot_connect"}
         return None
+
+    def _log_failure(self, stage: str, err: MyOrlenError) -> None:
+        """Say where the login stopped; the messages hold no credentials or tokens."""
+        _LOGGER.warning("Login (%s) failed at stage '%s': %s", self._method, stage, err)
 
     @property
     def _needs_mfa(self) -> bool:
@@ -136,9 +141,11 @@ class MyOrlenConfigFlow(ConfigFlow, domain=DOMAIN):
         client = MyOrlenClient(self._auth, self._token)
         try:
             meters = await client.async_get_meters()
-        except MyOrlenAuthError:
+        except MyOrlenAuthError as err:
+            self._log_failure("meter list", err)
             return self._show_credentials({"base": "invalid_auth"})
-        except MyOrlenError:
+        except MyOrlenError as err:
+            self._log_failure("meter list", err)
             return self._show_credentials({"base": "cannot_connect"})
         if not meters:
             return self.async_abort(reason="no_meters")
@@ -208,11 +215,14 @@ class MyOrlenConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._token = await self._auth.async_complete_mfa(user_input[CONF_MFA_CODE])
             except MyOrlenMfaInvalid:
                 errors["base"] = "mfa_invalid"
-            except MyOrlenMfaExpired:
+            except MyOrlenMfaExpired as err:
+                self._log_failure("SMS code", err)
                 return self._show_credentials({"base": "mfa_expired"})
-            except MyOrlenAuthError:
+            except MyOrlenAuthError as err:
+                self._log_failure("SMS code", err)
                 return self._show_credentials({"base": "invalid_auth"})
-            except MyOrlenError:
+            except MyOrlenError as err:
+                self._log_failure("SMS code", err)
                 errors["base"] = "cannot_connect"
             else:
                 return await self._finish()

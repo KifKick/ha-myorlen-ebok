@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import aiohttp
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from multidict import CIMultiDict, CIMultiDictProxy
 import pytest
 from yarl import URL
 
 from custom_components.myorlen_ebok import auth
 from custom_components.myorlen_ebok.auth import OrlenIdAuth, PasswordAuth
 from custom_components.myorlen_ebok.const import BASE_URL
-from custom_components.myorlen_ebok.errors import MyOrlenAuthError, MyOrlenConnectionError
+from custom_components.myorlen_ebok.errors import MyOrlenAuthError, MyOrlenConnectionError, describe
 
 LOGIN_PAGE = """
 <form id="kc-form-login" action="/realms/orlen/login-actions/authenticate?code=a&amp;x=1" method="post">
@@ -118,3 +119,11 @@ async def test_orlen_id_stored_session(hass, aioclient_mock) -> None:
     aioclient_mock.get(url, text="<!doctype html><html></html>")
     with pytest.raises(MyOrlenConnectionError):
         await login.async_login()
+
+
+def test_describe_leaves_the_url_out() -> None:
+    url = URL("https://login.example/authenticate?code=one-time")
+    info = aiohttp.RequestInfo(url, "GET", CIMultiDictProxy(CIMultiDict()), url)
+    assert describe(aiohttp.TooManyRedirects(info, (), status=302)) == "TooManyRedirects (HTTP 302)"
+    assert describe(aiohttp.InvalidURL(url)) == "InvalidURL"
+    assert describe(TimeoutError()) == "TimeoutError"

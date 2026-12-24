@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import aiohttp
+
 
 class MyOrlenError(Exception):
     """Base error."""
@@ -33,3 +35,15 @@ class MyOrlenReadingRejected(MyOrlenError):
     def __init__(self, code: int, message: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+def describe(err: Exception) -> str:
+    """The error as text for a log, without the URL some aiohttp errors print.
+
+    Login URLs carry one-time codes, eBOK ones may carry meter or invoice numbers.
+    """
+    if isinstance(err, aiohttp.ClientResponseError):
+        return f"{type(err).__name__} (HTTP {err.status})"
+    if isinstance(err, aiohttp.InvalidURL):
+        return type(err).__name__
+    return str(err) or type(err).__name__

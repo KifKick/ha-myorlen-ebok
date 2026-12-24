@@ -7,13 +7,15 @@ from unittest.mock import AsyncMock, patch
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.myorlen_ebok import models
-from custom_components.myorlen_ebok.auth import Form, OrlenIdAuth
+from custom_components.myorlen_ebok.auth import Form, OrlenIdAuth, Page
 from custom_components.myorlen_ebok.const import (
     AUTH_ORLEN_ID,
     AUTH_PASSWORD,
+    BASE_URL,
     CONF_AUTH_METHOD,
     CONF_SESSION,
     CONF_UPDATE_INTERVAL,
@@ -58,6 +60,37 @@ async def test_password_login(hass: HomeAssistant) -> None:
     assert result["title"] == "myORLEN user@example.com"
     assert result["data"] == USER
     assert result["result"].unique_id == "user@example.com"
+
+
+async def test_failure_is_logged_without_secrets(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The log says where an OrlenID login stopped, not who logged in."""
+
+    async def ask_for_code(self: OrlenIdAuth, *, interactive: bool = False) -> str:
+        self._mfa = (Form("https://login.example/sms", {}), "code", "https://login.example")
+        raise MyOrlenMfaRequired
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    with patch.object(OrlenIdAuth, "async_login", ask_for_code):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**USER, CONF_AUTH_METHOD: AUTH_ORLEN_ID}
+        )
+    page = Page(f"{BASE_URL}/home", 200, "")
+    with patch.object(
+        OrlenIdAuth, "_fetch", AsyncMock(side_effect=[page, Page(BASE_URL, 401, "")])
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"mfa_code": "123456"}
+        )
+    assert result["errors"] == {"base": "invalid_auth"}
+    lines = [r.getMessage() for r in caplog.records if r.name == FLOW]
+    assert lines == [
+        "Login (orlen_id) failed at stage 'SMS code': "
+        "eBOK gave no token after the OrlenID login (HTTP 401)"
+    ]
 
 
 async def test_errors_then_success(hass: HomeAssistant) -> None:

@@ -157,7 +157,7 @@ Integracja odrzuca wartość niższą od ostatniego odczytu (chyba że `meter_re
 
 ## Prywatność
 
-Login, hasło i (dla ORLEN ID) ciasteczka sesji są zapisane w konfiguracji Home Assistanta. Integracja łączy się wyłącznie z ebok.myorlen.pl i stroną logowania ORLEN ID. Diagnostyka ukrywa dane logowania, numery faktur, liczników, umów i rachunków.
+Login, hasło i (dla ORLEN ID) ciasteczka sesji są zapisane w konfiguracji Home Assistanta. Integracja łączy się wyłącznie z ebok.myorlen.pl i stroną logowania ORLEN ID. Diagnostyka ukrywa dane logowania, numery faktur, liczników, umów i rachunków oraz treść komunikatów z eBOK.
 
 ## Rozwój
 
@@ -166,5 +166,7 @@ pip install -r requirements_test.txt
 ruff check . && ruff format --check .
 pytest
 ```
+
+Jeśli wszystkie testy padają na pakietach Bluetooth, wyrównaj wersje do wymaganych przez Home Assistanta, tak jak w `.github/workflows/tests.yml`.
 
 Dane testowe w `tests/fixtures` to zanonimizowane odpowiedzi eBOK.

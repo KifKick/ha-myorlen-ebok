@@ -29,6 +29,7 @@ from .errors import (
     MyOrlenMfaExpired,
     MyOrlenMfaInvalid,
     MyOrlenMfaRequired,
+    describe,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -179,7 +180,7 @@ class EbokAuth(ABC):
             ) as resp:
                 return Page(str(resp.url), resp.status, await resp.text())
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise MyOrlenConnectionError(f"{method} {URL(url).path}: {err}") from err
+            raise MyOrlenConnectionError(f"{method} {URL(url).path}: {describe(err)}") from err
 
     @abstractmethod
     async def async_login(self, *, interactive: bool = False) -> str:
@@ -237,6 +238,7 @@ class OrlenIdAuth(EbokAuth):
             restore_cookies(session.cookie_jar, stored.get("cookies") or [])
             self._set_device_cookie()
         self._mfa: tuple[Form, str, str] | None = None  # form, field, referer
+        self._token_status: int | None = None  # HTTP status of the last token request
 
     @property
     def mfa_pending(self) -> bool:
@@ -254,6 +256,7 @@ class OrlenIdAuth(EbokAuth):
             f"?deviceId={self.device_id}&api-version={API_VERSION}",
             headers={"Referer": f"{BASE_URL}/home"},
         )
+        self._token_status = page.status
         if page.status != 200:
             return None
         _require_json(page)
@@ -347,7 +350,9 @@ class OrlenIdAuth(EbokAuth):
             raise MyOrlenAuthError("OrlenID did not complete the login")
         if token := await self._api_token():
             return token
-        raise MyOrlenAuthError("eBOK gave no token after OrlenID login")
+        raise MyOrlenAuthError(
+            f"eBOK gave no token after the OrlenID login (HTTP {self._token_status})"
+        )
 
 
 # --- helpers ---------------------------------------------------------------------

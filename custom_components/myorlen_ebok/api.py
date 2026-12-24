@@ -12,7 +12,7 @@ from yarl import URL
 
 from .auth import BROWSER_HEADERS, TIMEOUT, EbokAuth
 from .const import API_VERSION, BASE_URL
-from .errors import MyOrlenAuthError, MyOrlenConnectionError, MyOrlenReadingRejected
+from .errors import MyOrlenAuthError, MyOrlenConnectionError, MyOrlenReadingRejected, describe
 from .models import (
     READING_ERRORS,
     Agreement,
@@ -97,7 +97,7 @@ class MyOrlenClient:
                         raise MyOrlenConnectionError(f"{path}: HTTP {resp.status}")
                     return await resp.json(content_type=None)
             except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-                raise MyOrlenConnectionError(f"{path}: {err}") from err
+                raise MyOrlenConnectionError(f"{path}: {describe(err)}") from err
         raise MyOrlenAuthError(f"{path}: token rejected after a fresh login")
 
     # --- reads -----------------------------------------------------------------
