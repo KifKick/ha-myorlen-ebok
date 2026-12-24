@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
@@ -46,13 +45,12 @@ def _meter_of(hass: HomeAssistant, device_id: str) -> tuple[MyOrlenCoordinator, 
     )
     if device is None or number is None:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_a_meter")
-    for entry_id in device.config_entries:
-        entry: MyOrlenConfigEntry | None = hass.config_entries.async_get_entry(entry_id)
-        if entry and entry.domain == DOMAIN and entry.state is ConfigEntryState.LOADED:
-            coordinator = entry.runtime_data
-            meter = next((m for m in coordinator.data.meters if m.number == number), None)
-            if meter:
-                return coordinator, meter
+    entries: list[MyOrlenConfigEntry] = hass.config_entries.async_loaded_entries(DOMAIN)
+    for entry in entries:
+        coordinator = entry.runtime_data
+        meter = next((m for m in coordinator.data.meters if m.number == number), None)
+        if meter:
+            return coordinator, meter
     raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
 
 
