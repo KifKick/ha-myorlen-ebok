@@ -54,6 +54,11 @@ async def test_entities(
     assert state(f"sensor.{PREFIX}_saldo") == "0.0"
     assert state(f"sensor.{PREFIX}_ostatnia_wplata") == "27.4"
     assert state(f"sensor.{PREFIX}_szacowany_rachunek") == "19.73"
+    # 3 m³ in October (31 days), so 3 m³ expected in November (30 days).
+    mock_client.async_estimate_bill.assert_awaited_once_with(METER, 59.0)
+    estimate = hass.states.get(f"sensor.{PREFIX}_szacowany_rachunek").attributes
+    assert (estimate["forecast_usage"], estimate["forecast_method"]) == (3, "last_month")
+    assert str(estimate["forecast_until"]) == "2026-11-30"
     assert state(f"binary_sensor.{PREFIX}_zalegla_platnosc") == "off"
     assert hass.states.get(f"event.{PREFIX}_komunikaty") is not None
     assert hass.states.get(f"button.{PREFIX}_odswiez") is not None

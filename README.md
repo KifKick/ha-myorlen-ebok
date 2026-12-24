@@ -39,7 +39,7 @@ Jedno urządzenie na licznik gazu. Identyfikatory encji: `<platforma>.myorlen_<i
 | Koszt za m³ | kwota ostatniej faktury podzielona przez zużycie (z opłatami stałymi) |
 | Saldo | saldo umowy, atrybuty: numer umowy, daty, taryfa |
 | Ostatnia wpłata | ostatnia zaksięgowana wpłata, atrybut z 6 ostatnimi |
-| Szacowany rachunek | kalkulator eBOK dla ostatniego odczytu: koszt od ostatniej faktury z rozbiciem na paliwo, dystrybucję i abonament. Bez nowego odczytu pokazuje opłaty stałe. Kalkulator tylko liczy, nic nie wysyła |
+| Szacowany rachunek | prognoza następnej faktury z rozbiciem na paliwo, dystrybucję i abonament, policzona kalkulatorem eBOK. Zużycie przewiduje z tego samego miesiąca rok temu, skorygowanego o to, jak ostatni miesiąc wypada na tle zeszłorocznego. Gdy nie ma takich danych albo różnica jest ponad trzykrotna, przyjmuje dzienne zużycie z ostatniego miesiąca (`forecast_usage`, `forecast_until`, `forecast_method`). Pogody nie uwzględnia. Po podaniu odczytu, a przed wystawieniem faktury, liczy dokładnie dla tego odczytu. Kalkulator tylko liczy, nic nie wysyła |
 | Zaległa płatność | włączony, gdy nieopłacona faktura jest po terminie (płatności czekające na zaksięgowanie się nie liczą) |
 | Faktury (kalendarz) | wydarzenie w terminie każdej faktury |
 | Komunikaty eBOK (zdarzenie) | nowy komunikat z eBOK (awarie, ostrzeżenia), atrybuty `title`, `message` |

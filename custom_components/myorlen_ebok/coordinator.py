@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from .api import MyOrlenClient
 from .const import CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL, DOMAIN
 from .errors import MyOrlenAuthError, MyOrlenError
+from .forecast import Forecast, forecast_reading
 from .models import (
     Agreement,
     BillEstimate,
@@ -50,6 +51,8 @@ class MyOrlenData:
     automatic_payment: dict[str, date] = field(default_factory=dict)
     bill_estimates: dict[str, BillEstimate | None] = field(default_factory=dict)
     monthly_usage: dict[str, list[MonthlyUsage]] = field(default_factory=dict)
+    # What bill_estimates were computed for.
+    forecasts: dict[str, Forecast] = field(default_factory=dict)
     # When Home Assistant first saw each invoice (number -> time); None for
     # invoices that were already listed before this was tracked.
     first_seen: dict[str, datetime | None] = field(default_factory=dict)
@@ -160,16 +163,28 @@ class MyOrlenCoordinator(DataUpdateCoordinator[MyOrlenData]):
                 lambda m=meter.number: client.async_get_monthly_usage(m),
                 prev("monthly_usage", {}).get(meter.number, []),
             )
-            reading = data.latest_reading(meter)
-            data.bill_estimates[meter.number] = (
-                await self._optional(
-                    "bill estimate",
-                    lambda m=meter.number, v=reading.value: client.async_estimate_bill(m, v),
-                    prev("bill_estimates", {}).get(meter.number),
-                )
-                if reading
-                else None
+            forecast = forecast_reading(
+                data.readings[meter.number],
+                data.monthly_usage[meter.number],
+                max(
+                    (i.period_end for i in data.meter_invoices(meter) if i.period_end), default=None
+                ),
+                self.today,
             )
+            if forecast is None:
+                continue
+            estimate = await self._optional(
+                "bill estimate",
+                lambda m=meter.number, v=forecast.reading: client.async_estimate_bill(m, v),
+                None,
+            )
+            if estimate is None:
+                # Keep the previous estimate together with what it was computed for.
+                estimate = prev("bill_estimates", {}).get(meter.number)
+                forecast = prev("forecasts", {}).get(meter.number)
+            data.bill_estimates[meter.number] = estimate
+            if forecast:
+                data.forecasts[meter.number] = forecast
 
         data.agreements = await self._optional(
             "agreements", client.async_get_agreements, prev("agreements", [])

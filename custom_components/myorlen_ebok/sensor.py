@@ -133,9 +133,13 @@ def _estimate_attrs(data: MyOrlenData, meter: Meter) -> dict[str, Any]:
     estimate = data.bill_estimates.get(meter.number)
     if estimate is None:
         return {}
+    forecast = data.forecasts.get(meter.number)
     return {
         "net": estimate.net,
         "reading": estimate.reading,
+        "forecast_usage": forecast.usage if forecast else None,
+        "forecast_until": forecast.until if forecast else None,
+        "forecast_method": forecast.method if forecast else None,
         "parts": [
             {
                 "description": p.description,

@@ -132,6 +132,20 @@ export const parseEstimateParts = (estimate?: HassEntity): EstimatePart[] =>
     kwh: num(raw.kwh),
   }));
 
+export interface EstimateUsage {
+  m3: number;
+  until: string;
+}
+
+/** Usage the estimate had to assume; none when it uses a reported reading. */
+export const parseEstimateUsage = (estimate?: HassEntity): EstimateUsage | undefined => {
+  const attrs = estimate?.attributes ?? {};
+  const m3 = num(attrs.forecast_usage);
+  const until = str(attrs.forecast_until);
+  if (m3 === undefined || !until || attrs.forecast_method === "reported") return undefined;
+  return { m3, until };
+};
+
 // --- Notices ------------------------------------------------------------------------
 
 export interface Notice {

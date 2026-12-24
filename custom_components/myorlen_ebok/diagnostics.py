@@ -37,6 +37,7 @@ KEYED = (
     "bill_estimates",
     "monthly_usage",
     "first_seen",
+    "forecasts",
 )
 
 

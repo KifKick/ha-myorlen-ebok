@@ -56,7 +56,9 @@ const en = {
   last_invoice_usage: "Last invoice",
   usage_kwh: "{m3} · {kwh} kWh",
   estimate: "Bill estimate",
-  estimate_hint: "Accrued since the last invoice at the latest reading.",
+  estimate_hint: "Next invoice, computed by eBOK's calculator for the expected usage.",
+  estimate_usage: "Expected usage",
+  estimate_usage_until: "≈ {value} until {date}",
   add_reading: "Submit reading",
 
   // Account
@@ -222,7 +224,9 @@ const pl: Partial<Record<StringKey, string>> = {
   last_invoice_usage: "Ostatnia faktura",
   usage_kwh: "{m3} · {kwh} kWh",
   estimate: "Szacowany rachunek",
-  estimate_hint: "Naliczone od ostatniej faktury przy ostatnim odczycie.",
+  estimate_hint: "Następna faktura, policzona kalkulatorem eBOK dla prognozowanego zużycia.",
+  estimate_usage: "Prognoza zużycia",
+  estimate_usage_until: "≈ {value} do {date}",
   add_reading: "Podaj odczyt",
 
   balance: "Saldo",

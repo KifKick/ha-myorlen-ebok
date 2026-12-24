@@ -21,12 +21,14 @@ import {
   computeAlerts,
   computePayment,
   type EstimatePart,
+  type EstimateUsage,
   type InvoiceRow,
   type Notice,
   num,
   type Payment,
   type PaymentKind,
   parseEstimateParts,
+  parseEstimateUsage,
   parseInvoices,
   parseNotice,
   stateOf,
@@ -85,6 +87,7 @@ interface Snapshot {
   invoiceKwh?: number;
   estimate?: number;
   estimateParts: EstimatePart[];
+  estimateUsage?: EstimateUsage;
   balance?: number;
   agreement?: string;
   agreementStart?: string;
@@ -208,6 +211,7 @@ export class MyOrlenCard extends LitElement {
       invoiceKwh: num(this._attr(ENTITY.lastInvoice, "usage_kwh")),
       estimate: num(stateOf(this._stateObj(ENTITY.billEstimate))),
       estimateParts: parseEstimateParts(this._stateObj(ENTITY.billEstimate)),
+      estimateUsage: parseEstimateUsage(this._stateObj(ENTITY.billEstimate)),
       balance: num(stateOf(this._stateObj(ENTITY.balance))),
       agreement: str(this._attr(ENTITY.balance, "agreement")),
       agreementStart: str(this._attr(ENTITY.balance, "agreement_start")),
@@ -704,6 +708,15 @@ export class MyOrlenCard extends LitElement {
                       kwh: formatNumber(hass, data.invoiceKwh),
                     })
                   : formatVolume(hass, data.invoiceM3)}
+              </dd>`
+          : nothing}
+        ${data.estimate !== undefined && data.estimateUsage
+          ? html`<dt>${t(hass, "estimate_usage")}</dt>
+              <dd>
+                ${t(hass, "estimate_usage_until", {
+                  value: formatVolume(hass, data.estimateUsage.m3),
+                  date: formatDate(hass, data.estimateUsage.until),
+                })}
               </dd>`
           : nothing}
         ${data.estimate !== undefined

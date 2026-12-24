@@ -4,7 +4,7 @@ import { CARD_DEFAULTS, withDefaults } from "./config";
 import { pruneConfig } from "./editors";
 import { daysUntil, formatDate, formatMoney, parseDate } from "./format";
 import type { HassEntity, HomeAssistant } from "./ha-types";
-import { checkReading, computeAlerts, computePayment, parseEstimateParts, parseInvoices, parseNotice } from "./model";
+import { checkReading, computeAlerts, computePayment, parseEstimateParts, parseEstimateUsage, parseInvoices, parseNotice } from "./model";
 
 const entity = (state: string, attributes: Record<string, unknown> = {}): HassEntity => ({
   entity_id: "x.y",
@@ -104,6 +104,13 @@ describe("attributes", () => {
   it("lists invoices with a known state", () => {
     expect(parseInvoices(lastInvoice).map((i) => i.state)).toEqual(["awaiting_booking", "paid", "unpaid"]);
     expect(parseInvoices(undefined)).toEqual([]);
+  });
+
+  it("shows forecast usage only when it was assumed", () => {
+    const attrs = { forecast_usage: 171, forecast_until: "2026-12-31", forecast_method: "last_month" };
+    expect(parseEstimateUsage(entity("780", attrs))).toEqual({ m3: 171, until: "2026-12-31" });
+    expect(parseEstimateUsage(entity("780", { ...attrs, forecast_method: "reported" }))).toBeUndefined();
+    expect(parseEstimateUsage(entity("80", {}))).toBeUndefined();
   });
 
   it("reads the estimate breakdown and the notice", () => {
