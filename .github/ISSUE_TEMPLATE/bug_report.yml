@@ -1,0 +1,114 @@
+name: Błąd
+description: Coś nie działa tak, jak powinno.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Dzięki za zgłoszenie. Najpierw zaktualizuj integrację do najnowszej wersji i sprawdź [istniejące zgłoszenia](https://github.com/KifKick/ha-myorlen-ebok/issues?q=is%3Aissue).
+        Jeden problem na zgłoszenie. Możesz pisać po polsku albo po angielsku (English is fine too).
+
+        **Zgłoszenie jest publiczne.** Nie wklejaj loginu, hasła, kodów SMS ani numerów klienta, umowy, licznika i faktur. Zasłoń je też na zrzutach ekranu.
+
+  - type: input
+    id: version
+    attributes:
+      label: Wersja integracji
+      description: "*Ustawienia → Urządzenia i usługi → myORLEN eBOK* albo strona integracji w Marketplace."
+      placeholder: "0.1.5"
+    validations:
+      required: true
+
+  - type: input
+    id: ha_version
+    attributes:
+      label: Wersja Home Assistanta
+      description: "*Ustawienia → O systemie*."
+      placeholder: "2026.12.3"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Czego dotyczy problem?
+      options:
+        - Logowanie lub dodawanie integracji
+        - Odczyty i zużycie
+        - Faktury, płatności lub kalendarz
+        - Szacowany rachunek
+        - Podawanie odczytu
+        - Karta na dashboardzie
+        - Coś innego
+    validations:
+      required: true
+
+  - type: dropdown
+    id: login
+    attributes:
+      label: Sposób logowania
+      options:
+        - Login i hasło eBOK
+        - ORLEN ID bez kodu SMS
+        - ORLEN ID z kodem SMS
+    validations:
+      required: true
+
+  - type: dropdown
+    id: website
+    attributes:
+      label: Czy to samo działa na stronie ebok.myorlen.pl?
+      options:
+        - "Tak, na stronie działa"
+        - "Nie, na stronie też nie działa"
+        - "Nie sprawdzałem(-am) / nie dotyczy"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Co się dzieje
+      description: Co robisz, co widzisz (błędy, złe wartości, niedostępne encje) i czego oczekujesz.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Jak to odtworzyć
+      placeholder: |
+        1. …
+        2. …
+        3. …
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logi
+      description: |
+        *Ustawienia → System → Logi*, wpisy z `myorlen_ebok`. Nieudane logowanie przy dodawaniu integracji zapisuje się tam razem z etapem, na którym się zatrzymało.
+        Jeśli wpisów brakuje, włącz *Rejestrowanie debugowania* na stronie integracji, powtórz problem i wyłącz je: log pobierze się sam. Przed wklejeniem usuń dane osobowe, w tym numery liczników i faktur.
+      render: text
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostyka
+      description: |
+        *Pobierz diagnostykę* na stronie integracji i przeciągnij plik tutaj. Login, hasło i numery są ukryte, ale kwoty, daty i odczyty są widoczne.
+        Dołączaj tylko pliki z wersji 0.1.4 lub nowszej: starsze mogą zawierać numery faktur.
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Coś jeszcze
+      description: Zrzuty ekranu, co pokazuje strona eBOK, czy działało w starszej wersji.
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Dane osobowe
+      options:
+        - label: W treści, logach i zrzutach nie ma moich danych logowania ani numerów klienta, umowy, licznika i faktur.
+          required: true

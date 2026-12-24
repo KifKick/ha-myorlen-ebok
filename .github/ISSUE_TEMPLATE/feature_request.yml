@@ -1,0 +1,34 @@
+name: Pomysł
+description: Nowa funkcja, brakujące dane z eBOK albo zmiana w karcie lub dokumentacji.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Możesz pisać po polsku albo po angielsku (English is fine too). Zgłoszenie jest publiczne: zasłoń dane osobowe na zrzutach ekranu.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Co chcesz osiągnąć?
+      description: Opisz sytuację i to, czego dziś brakuje albo co jest niewygodne.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Jak mogłoby to działać?
+      description: Jeśli chodzi o dane z eBOK, napisz, gdzie są na stronie. Zrzuty i szkice mile widziane.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Jak radzisz sobie teraz?
+
+  - type: checkboxes
+    id: testing
+    attributes:
+      label: Testy
+      options:
+        - label: Mogę sprawdzić wersję testową na swoim koncie.

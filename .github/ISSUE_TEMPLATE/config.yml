@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Instrukcja
+    url: https://github.com/KifKick/ha-myorlen-ebok#readme
+    about: Instalacja, logowanie, opis encji i konfiguracja karty.
+  - name: Problem z kontem lub fakturą
+    url: https://ebok.myorlen.pl
+    about: Integracja nie jest powiązana z ORLEN. Sprawy konta, faktur i licznika załatwia obsługa klienta myORLEN.
