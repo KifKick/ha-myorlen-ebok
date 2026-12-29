@@ -56,6 +56,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: MyOrlenConfigEntry) -> b
         entry.async_on_unload(_keep_orlen_id_alive(hass, entry, coordinator, auth))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_create_background_task(
+        hass, coordinator.async_estimate_first_bills(), "myORLEN first bill estimates"
+    )
     return True
 
 

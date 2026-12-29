@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date
-from unittest.mock import AsyncMock
+import logging
+from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
@@ -72,3 +74,79 @@ async def test_add_reading_rejected(hass, aioclient_mock) -> None:
     with pytest.raises(MyOrlenReadingRejected) as err:
         await client.async_add_reading("M1", 57.0, date(2026, 11, 12))
     assert err.value.code == 1032
+
+
+async def test_parallel_requests_share_a_login(hass, aioclient_mock) -> None:
+    aioclient_mock.get(f"{BASE_URL}/crm/get-invoices-v2", json=load("invoices"))
+    aioclient_mock.get(f"{BASE_URL}/crm/get-ppg-list", json=load("ppg_list"))
+    client, login = _client(hass, ["T1"])
+    await asyncio.gather(client.async_get_invoices(), client.async_get_meters())
+    assert login.await_count == 1
+
+
+async def test_parallel_requests_share_a_failed_login(hass) -> None:
+    """Each request retrying a rejected password could lock the account."""
+    client, login = _client(hass, [])
+
+    async def rejected(**_: bool) -> str:
+        await asyncio.sleep(0)
+        raise MyOrlenAuthError("rejected")
+
+    login.side_effect = rejected
+    results = await asyncio.gather(
+        client.async_get_invoices(), client.async_get_meters(), return_exceptions=True
+    )
+    assert [type(r) for r in results] == [MyOrlenAuthError, MyOrlenAuthError]
+    assert login.await_count == 1
+
+    # A later update does try again.
+    with pytest.raises(MyOrlenAuthError):
+        await client.async_get_meters()
+    assert login.await_count == 2
+
+
+async def test_late_401_does_not_repeat_a_failed_login(hass) -> None:
+    """Both tokens expired; the second 401 arrives after the login has failed."""
+    client, login = _client(hass, [])
+    client._token = "OLD"
+    login.side_effect = MyOrlenAuthError("rejected")
+    login_failed = asyncio.Event()
+
+    class Unauthorized:
+        status = 401
+
+        def __init__(self, wait: bool) -> None:
+            self.wait = wait
+
+        async def __aenter__(self) -> Unauthorized:
+            await asyncio.sleep(0)  # as on a network: both requests are out first
+            if self.wait:
+                await login_failed.wait()
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+    client.auth.session = MagicMock()
+    client.auth.session.request.side_effect = [Unauthorized(False), Unauthorized(True)]
+
+    async def first() -> None:
+        try:
+            await client.async_get_meters()
+        finally:
+            login_failed.set()
+
+    results = await asyncio.gather(first(), client.async_get_invoices(), return_exceptions=True)
+    assert [type(r) for r in results] == [MyOrlenAuthError, MyOrlenAuthError]
+    assert login.await_count == 1
+
+
+async def test_request_times_logged_without_parameters(hass, aioclient_mock, caplog) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.myorlen_ebok")
+    aioclient_mock.get(f"{BASE_URL}/crm/get-all-ppg-readings-for-meter", json=load("readings"))
+    client, _ = _client(hass, ["T1"])
+    await client.async_get_readings("8018000000000000000001")
+    messages = [r.getMessage() for r in caplog.records if r.name.endswith("myorlen_ebok.api")]
+    assert messages[0].startswith("Login took ")
+    assert messages[1].startswith("GET /crm/get-all-ppg-readings-for-meter took ")
+    assert "8018000000000000000001" not in "".join(messages)

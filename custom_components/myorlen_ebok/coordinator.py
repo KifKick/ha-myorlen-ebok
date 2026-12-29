@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -81,6 +82,15 @@ def create_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
 
 
+async def _parallel(*calls: Awaitable[Any]) -> list[Any]:
+    """Run calls at once; when all have finished, raise the first error."""
+    results = await asyncio.gather(*calls, return_exceptions=True)
+    for result in results:
+        if isinstance(result, BaseException):
+            raise result
+    return results
+
+
 class MyOrlenCoordinator(DataUpdateCoordinator[MyOrlenData]):
     """Polls eBOK; optional parts keep their last value when they fail."""
 
@@ -107,10 +117,10 @@ class MyOrlenCoordinator(DataUpdateCoordinator[MyOrlenData]):
 
     async def _async_update_data(self) -> MyOrlenData:
         try:
-            data = MyOrlenData(
-                meters=await self.client.async_get_meters(),
-                invoices=await self.client.async_get_invoices(),
+            meters, invoices = await _parallel(
+                self.client.async_get_meters(), self.client.async_get_invoices()
             )
+            data = MyOrlenData(meters=meters, invoices=invoices)
             await self._fetch_optional(data)
         except MyOrlenAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
@@ -145,72 +155,100 @@ class MyOrlenCoordinator(DataUpdateCoordinator[MyOrlenData]):
             _LOGGER.debug("Keeping previous %s: %s", name, err)
             return previous
 
+    def _prev(self, attr: str, empty: Any) -> Any:
+        """What the last update had."""
+        return getattr(self.data, attr) if self.data is not None else empty
+
     async def _fetch_optional(self, data: MyOrlenData) -> None:
-        old = self.data
+        """Everything beyond meters and invoices, at once: eBOK is slow per call."""
+
+        async def fetch(
+            attr: str, name: str, call: Callable[[], Awaitable[Any]], empty: Any
+        ) -> None:
+            setattr(data, attr, await self._optional(name, call, self._prev(attr, empty)))
+
         client = self.client
+        await _parallel(
+            *(self._fetch_meter(data, meter) for meter in data.meters),
+            fetch("agreements", "agreements", client.async_get_agreements, []),
+            fetch("payments", "payments", client.async_get_payments, []),
+            fetch("notices", "notices", client.async_get_notices, []),
+            fetch("invoice_paid_at", "payment history", client.async_get_invoice_payment_dates, {}),
+            # One call per invoice not paid yet - usually none or one.
+            *(
+                self._fetch_automatic_payment(data, invoice.number)
+                for invoice in data.invoices
+                if invoice.state is not PaymentState.PAID and not invoice.is_credit_note
+            ),
+        )
 
-        def prev(attr: str, empty: Any) -> Any:
-            return getattr(old, attr) if old is not None else empty
+    async def _fetch_automatic_payment(self, data: MyOrlenData, invoice: str) -> None:
+        when = await self._optional(
+            "automatic payment date",
+            lambda: self.client.async_get_automatic_payment_date(invoice),
+            self._prev("automatic_payment", {}).get(invoice),
+        )
+        if when:
+            data.automatic_payment[invoice] = when
 
-        for meter in data.meters:
-            data.readings[meter.number] = await self._optional(
+    async def _fetch_meter(self, data: MyOrlenData, meter: Meter) -> None:
+        """Readings and usage, then the bill estimate, which needs both.
+
+        The first update leaves the estimate to async_estimate_first_bills().
+        """
+        number = meter.number
+        data.readings[number], data.monthly_usage[number] = await _parallel(
+            self._optional(
                 "readings",
-                lambda m=meter.number: client.async_get_readings(m),
-                prev("readings", {}).get(meter.number, []),
-            )
-            data.monthly_usage[meter.number] = await self._optional(
+                lambda: self.client.async_get_readings(number),
+                self._prev("readings", {}).get(number, []),
+            ),
+            self._optional(
                 "monthly usage",
-                lambda m=meter.number: client.async_get_monthly_usage(m),
-                prev("monthly_usage", {}).get(meter.number, []),
-            )
-            forecast = forecast_reading(
-                data.readings[meter.number],
-                data.monthly_usage[meter.number],
-                max(
-                    (i.period_end for i in data.meter_invoices(meter) if i.period_end), default=None
-                ),
-                self.today,
-            )
-            if forecast is None:
-                continue
-            estimate = await self._optional(
-                "bill estimate",
-                lambda m=meter.number, v=forecast.reading: client.async_estimate_bill(m, v),
-                None,
-            )
-            if estimate is None:
-                # Keep the previous estimate together with what it was computed for.
-                estimate = prev("bill_estimates", {}).get(meter.number)
-                forecast = prev("forecasts", {}).get(meter.number)
-            data.bill_estimates[meter.number] = estimate
-            if forecast:
-                data.forecasts[meter.number] = forecast
+                lambda: self.client.async_get_monthly_usage(number),
+                self._prev("monthly_usage", {}).get(number, []),
+            ),
+        )
+        if self.data is not None:
+            await self._estimate_bill(data, meter)
 
-        data.agreements = await self._optional(
-            "agreements", client.async_get_agreements, prev("agreements", [])
+    async def async_estimate_first_bills(self) -> None:
+        """The estimates the first update skipped.
+
+        eBOK's calculator takes seconds, longer than everything else together,
+        so setup does not wait for it.
+        """
+        data = self.data
+        try:
+            await _parallel(*(self._estimate_bill(data, meter) for meter in data.meters))
+        except MyOrlenAuthError as err:
+            # The next update hits it too and starts re-authentication.
+            _LOGGER.debug("No bill estimate: %s", err)
+        if self.data is data:
+            self.async_update_listeners()
+
+    async def _estimate_bill(self, data: MyOrlenData, meter: Meter) -> None:
+        number = meter.number
+        forecast = forecast_reading(
+            data.readings[number],
+            data.monthly_usage[number],
+            max((i.period_end for i in data.meter_invoices(meter) if i.period_end), default=None),
+            self.today,
         )
-        data.payments = await self._optional(
-            "payments", client.async_get_payments, prev("payments", [])
+        if forecast is None:
+            return
+        estimate = await self._optional(
+            "bill estimate",
+            lambda: self.client.async_estimate_bill(number, forecast.reading),
+            None,
         )
-        data.notices = await self._optional(
-            "notices", client.async_get_notices, prev("notices", [])
-        )
-        data.invoice_paid_at = await self._optional(
-            "payment history",
-            client.async_get_invoice_payment_dates,
-            prev("invoice_paid_at", {}),
-        )
-        # One call per invoice not paid yet - usually none or one.
-        for invoice in data.invoices:
-            if invoice.state is PaymentState.PAID or invoice.is_credit_note:
-                continue
-            when = await self._optional(
-                "automatic payment date",
-                lambda n=invoice.number: client.async_get_automatic_payment_date(n),
-                prev("automatic_payment", {}).get(invoice.number),
-            )
-            if when:
-                data.automatic_payment[invoice.number] = when
+        if estimate is None:
+            # Keep the previous estimate together with what it was computed for.
+            estimate = self._prev("bill_estimates", {}).get(number)
+            forecast = self._prev("forecasts", {}).get(number)
+        data.bill_estimates[number] = estimate
+        if forecast:
+            data.forecasts[number] = forecast
 
     @property
     def today(self) -> date:
