@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, date, datetime
 import logging
+from time import monotonic
 from typing import Any
 
 import aiohttp
@@ -12,7 +13,13 @@ from yarl import URL
 
 from .auth import BROWSER_HEADERS, TIMEOUT, EbokAuth
 from .const import API_VERSION, BASE_URL
-from .errors import MyOrlenAuthError, MyOrlenConnectionError, MyOrlenReadingRejected, describe
+from .errors import (
+    MyOrlenAuthError,
+    MyOrlenConnectionError,
+    MyOrlenError,
+    MyOrlenReadingRejected,
+    describe,
+)
 from .models import (
     READING_ERRORS,
     Agreement,
@@ -54,6 +61,8 @@ class MyOrlenClient:
         self.auth = auth
         self._token = token
         self._lock = asyncio.Lock()
+        self._logins = 0  # finished ones, failed included
+        self._login_error: MyOrlenError | None = None
 
     @property
     def session(self) -> aiohttp.ClientSession:
@@ -62,13 +71,32 @@ class MyOrlenClient:
     async def async_login(self, *, interactive: bool = False) -> None:
         """Get a fresh token now (setup, re-authentication, keep-alive)."""
         async with self._lock:
-            self._token = await self.auth.async_login(interactive=interactive)
+            await self._login(interactive=interactive)
 
-    async def _token_for(self, rejected: str | None) -> str:
+    async def _login(self, *, interactive: bool = False) -> str:
+        """Log in; the caller holds the lock."""
+        start = monotonic()
+        try:
+            self._token = await self.auth.async_login(interactive=interactive)
+        except MyOrlenError as err:
+            self._login_error = err
+            raise
+        finally:
+            self._logins += 1
+            _LOGGER.debug("Login took %.2f s", monotonic() - start)
+        self._login_error = None
+        return self._token
+
+    async def _token_for(self, rejected: str | None, logins: int) -> str:
+        """The token, or a new one; logins is their count when the request began."""
         async with self._lock:
-            if self._token is None or self._token == rejected:
-                self._token = await self.auth.async_login()
-            return self._token
+            if self._token is not None and self._token != rejected:
+                return self._token
+            if self._logins != logins and self._login_error is not None:
+                # A parallel request's login failed since this one began;
+                # another try would only bring the account closer to a lockout.
+                raise self._login_error
+            return await self._login()
 
     async def _request(
         self,
@@ -80,8 +108,10 @@ class MyOrlenClient:
     ) -> Any:
         url = URL(BASE_URL + path).with_query({**(params or {}), "api-version": API_VERSION})
         rejected: str | None = None
+        logins = self._logins
         for _attempt in range(2):
-            token = await self._token_for(rejected)
+            token = await self._token_for(rejected, logins)
+            start = monotonic()
             try:
                 async with self.session.request(
                     method,
@@ -98,6 +128,8 @@ class MyOrlenClient:
                     return await resp.json(content_type=None)
             except (aiohttp.ClientError, TimeoutError, ValueError) as err:
                 raise MyOrlenConnectionError(f"{path}: {describe(err)}") from err
+            finally:
+                _LOGGER.debug("%s %s took %.2f s", method, path, monotonic() - start)
         raise MyOrlenAuthError(f"{path}: token rejected after a fresh login")
 
     # --- reads -----------------------------------------------------------------

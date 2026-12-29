@@ -16,7 +16,7 @@ async def test_no_personal_data(
 ) -> None:
     config_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(config_entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     data = config_entry.runtime_data.data
     assert data.first_seen and data.notices  # otherwise the check below proves little
 

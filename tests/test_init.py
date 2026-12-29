@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -30,7 +31,8 @@ def _today(freezer: FrozenDateTimeFactory) -> None:
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    # The first bill estimate comes from a background task.
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 async def test_entities(
@@ -124,6 +126,96 @@ async def test_optional_failure_keeps_entities(
     await _setup(hass, config_entry)
     assert config_entry.state is ConfigEntryState.LOADED
     assert hass.states.get(f"sensor.{PREFIX}_saldo").state == "unknown"
+
+
+async def test_independent_requests_run_at_once(
+    hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: MagicMock
+) -> None:
+    """None of these returns until all have been started."""
+    names = ("readings", "monthly_usage", "agreements", "payments", "notices")
+    barrier = asyncio.Barrier(len(names))
+
+    def waiting(result: Any) -> Any:
+        async def call(*_: Any) -> Any:
+            async with asyncio.timeout(5):
+                await barrier.wait()
+            return result
+
+        return call
+
+    for name in names:
+        method = getattr(mock_client, f"async_get_{name}")
+        method.side_effect = waiting(method.return_value)
+    await _setup(hass, config_entry)
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert hass.states.get(f"sensor.{PREFIX}_szacowany_rachunek").state == "19.73"
+
+
+async def test_setup_does_not_wait_for_the_bill_estimate(
+    hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: MagicMock
+) -> None:
+    estimate = mock_client.async_estimate_bill.return_value
+    release = asyncio.Event()
+
+    async def slow(*_: Any) -> Any:
+        await release.wait()
+        return estimate
+
+    mock_client.async_estimate_bill.side_effect = slow
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    sensor = f"sensor.{PREFIX}_szacowany_rachunek"
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert hass.states.get(f"sensor.{PREFIX}_odczyt").state == "56.0"
+    assert hass.states.get(sensor).state == "unknown"
+
+    release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(sensor).state == "19.73"
+    assert mock_client.async_estimate_bill.await_count == 1
+
+    # Later updates bring the estimate themselves; a failed one keeps the last.
+    await config_entry.runtime_data.async_refresh()
+    assert mock_client.async_estimate_bill.await_count == 2
+    mock_client.async_estimate_bill.side_effect = MyOrlenConnectionError
+    await config_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(sensor).state == "19.73"
+
+
+@pytest.mark.parametrize("error", [MyOrlenAuthError, MyOrlenConnectionError])
+async def test_failed_first_bill_estimate(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+    error: type[Exception],
+) -> None:
+    mock_client.async_estimate_bill.side_effect = error
+    await _setup(hass, config_entry)
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert hass.states.get(f"sensor.{PREFIX}_szacowany_rachunek").state == "unknown"
+
+
+async def test_unload_during_the_first_bill_estimate(
+    hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: MagicMock
+) -> None:
+    async def never(*_: Any) -> None:
+        await asyncio.Event().wait()
+
+    mock_client.async_estimate_bill.side_effect = never
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_auth_failure_in_optional_data_starts_reauth(
+    hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: MagicMock
+) -> None:
+    mock_client.async_get_payments.side_effect = MyOrlenAuthError
+    await _setup(hass, config_entry)
+    assert config_entry.state is ConfigEntryState.SETUP_ERROR
 
 
 async def test_auth_failure_starts_reauth(
