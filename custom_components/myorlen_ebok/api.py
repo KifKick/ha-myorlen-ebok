@@ -105,6 +105,7 @@ class MyOrlenClient:
         *,
         params: dict[str, Any] | None = None,
         json: dict[str, Any] | None = None,
+        binary: bool = False,
     ) -> Any:
         url = URL(BASE_URL + path).with_query({**(params or {}), "api-version": API_VERSION})
         rejected: str | None = None
@@ -125,6 +126,8 @@ class MyOrlenClient:
                         continue
                     if resp.status != 200:
                         raise MyOrlenConnectionError(f"{path}: HTTP {resp.status}")
+                    if binary:
+                        return await resp.read()
                     return await resp.json(content_type=None)
             except (aiohttp.ClientError, TimeoutError, ValueError) as err:
                 raise MyOrlenConnectionError(f"{path}: {describe(err)}") from err
@@ -146,11 +149,20 @@ class MyOrlenClient:
             )
         )
 
-    async def async_get_invoices(self) -> list[Invoice]:
+    async def async_get_invoices(self, page: int = 1) -> list[Invoice]:
         return parse_invoices(
             await self._request(
-                "GET", "/crm/get-invoices-v2", params={"pageNumber": 1, "pageSize": 12}
+                "GET", "/crm/get-invoices-v2", params={"pageNumber": page, "pageSize": 12}
             )
+        )
+
+    async def async_get_invoice_pdf(self, invoice: str) -> bytes:
+        """The PDF behind the eBOK download button."""
+        return await self._request(
+            "GET",
+            "/crm/get-invoice-pdf",
+            params={"invoiceNumber": invoice, "mode": "partial"},
+            binary=True,
         )
 
     async def async_get_automatic_payment_date(self, invoice: str) -> date | None:

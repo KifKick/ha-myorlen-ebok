@@ -39,6 +39,13 @@ async def test_token_sent_and_reused(hass, aioclient_mock) -> None:
     assert aioclient_mock.mock_calls[0][3]["AuthToken"] == "T1"
 
 
+async def test_invoice_pdf(hass, aioclient_mock) -> None:
+    aioclient_mock.get(f"{BASE_URL}/crm/get-invoice-pdf", content=b"%PDF-1.7")
+    client, _ = _client(hass, ["T1"])
+    assert await client.async_get_invoice_pdf("P/12345678/0010/26") == b"%PDF-1.7"
+    assert aioclient_mock.mock_calls[0][1].query["invoiceNumber"] == "P/12345678/0010/26"
+
+
 async def test_relogin_after_401(hass, aioclient_mock) -> None:
     aioclient_mock.get(f"{BASE_URL}/crm/get-ppg-list", status=401)
     client, login = _client(hass, ["OLD", "NEW"])

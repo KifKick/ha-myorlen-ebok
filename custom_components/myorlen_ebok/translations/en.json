@@ -60,12 +60,31 @@
       "init": {
         "title": "myORLEN eBOK options",
         "data": {
-          "update_interval": "Update interval"
+          "update_interval": "Update interval",
+          "save_pdf": "Save invoice PDFs to a folder"
         },
         "data_description": {
-          "update_interval": "How often eBOK is polled. Invoices and payment states change at most a few times a day."
+          "update_interval": "How often eBOK is polled. Invoices and payment states change at most a few times a day.",
+          "save_pdf": "When on, you choose the folder in the next step."
+        }
+      },
+      "pdf": {
+        "title": "Folder for invoice PDFs",
+        "description": "Add a network drive (NAS) in Settings → System → Storage → Add network storage, with the usage \"Media\". That is where its address, username and password go. It appears here as /media/name.",
+        "data": {
+          "pdf_folder": "Folder",
+          "pdf_since": "Save invoices issued since"
+        },
+        "data_description": {
+          "pdf_folder": "Choose from the list or enter a path. A missing last folder is created.",
+          "pdf_since": "Choose an earlier date to download older invoices too. Invoices whose number is already in a file name in the folder are skipped."
         }
       }
+    },
+    "error": {
+      "folder_not_allowed": "Home Assistant may not access this folder. Use a folder in /media.",
+      "folder_not_found": "This folder does not exist.",
+      "folder_not_writable": "Unable to write to this folder. Check the permissions of the network drive account."
     }
   },
   "selector": {
@@ -187,6 +206,12 @@
     },
     "request_failed": {
       "message": "eBOK request failed: {error}"
+    }
+  },
+  "issues": {
+    "pdf_folder_unavailable": {
+      "title": "The folder for invoices is unavailable",
+      "description": "Unable to open the folder {folder}. Check that the network drive is running. Invoices will be saved when the folder is back."
     }
   }
 }

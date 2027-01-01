@@ -17,6 +17,8 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
+    DateSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -27,8 +29,10 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
+from . import pdf_archive
 from .api import MyOrlenClient
 from .auth import EbokAuth, OrlenIdAuth, PasswordAuth
 from .const import (
@@ -36,6 +40,9 @@ from .const import (
     AUTH_PASSWORD,
     CONF_AUTH_METHOD,
     CONF_MFA_CODE,
+    CONF_PDF_FOLDER,
+    CONF_PDF_SINCE,
+    CONF_SAVE_PDF,
     CONF_SESSION,
     CONF_UPDATE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
@@ -256,13 +263,20 @@ class MyOrlenConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class MyOrlenOptionsFlow(OptionsFlowWithReload):
-    """Update interval."""
+    """Update interval and saving invoice PDFs."""
+
+    _options: dict[str, Any]
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(
-                data={CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL])}
-            )
+            self._options = {
+                **self.config_entry.options,
+                CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL]),
+                CONF_SAVE_PDF: user_input[CONF_SAVE_PDF],
+            }
+            if self._options[CONF_SAVE_PDF]:
+                return await self.async_step_pdf()
+            return self.async_create_entry(data=self._options)
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -280,7 +294,48 @@ class MyOrlenOptionsFlow(OptionsFlowWithReload):
                             unit_of_measurement="h",
                             mode=NumberSelectorMode.SLIDER,
                         )
-                    )
+                    ),
+                    vol.Required(
+                        CONF_SAVE_PDF,
+                        default=self.config_entry.options.get(CONF_SAVE_PDF, False),
+                    ): BooleanSelector(),
                 }
             ),
+        )
+
+    async def async_step_pdf(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose the folder for invoice PDFs; shown only when saving is on."""
+        errors: dict[str, str] = {}
+        run = self.hass.async_add_executor_job
+        if user_input is not None:
+            folder = user_input[CONF_PDF_FOLDER].strip().rstrip("/")
+            if not await run(pdf_archive.is_allowed, self.hass, folder):
+                errors[CONF_PDF_FOLDER] = "folder_not_allowed"
+            elif error := await run(pdf_archive.prepare_folder, folder):
+                errors[CONF_PDF_FOLDER] = error
+            else:
+                return self.async_create_entry(
+                    data={**self._options, **user_input, CONF_PDF_FOLDER: folder}
+                )
+        folders = await run(lambda: pdf_archive.list_folders(pdf_archive.folder_roots(self.hass)))
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_PDF_FOLDER): SelectSelector(
+                    SelectSelectorConfig(
+                        options=folders, custom_value=True, mode=SelectSelectorMode.DROPDOWN
+                    )
+                ),
+                vol.Required(CONF_PDF_SINCE): DateSelector(),
+            }
+        )
+        suggested = {
+            CONF_PDF_SINCE: dt_util.now().date().isoformat(),
+            **self._options,
+            **(user_input or {}),
+        }
+        return self.async_show_form(
+            step_id="pdf",
+            data_schema=self.add_suggested_values_to_schema(schema, suggested),
+            errors=errors,
+            last_step=True,
         )
