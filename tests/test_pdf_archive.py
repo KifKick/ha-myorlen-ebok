@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
+import errno
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -110,6 +111,53 @@ async def test_missing_folder_creates_an_issue(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None
     assert len(_names(folder)) == 3
+
+
+async def test_read_only_folder_creates_an_issue(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def read_only(**_kwargs) -> None:
+        raise OSError(errno.EROFS, "Read-only file system")
+
+    monkeypatch.setattr(pdf_archive, "TemporaryFile", read_only)
+    await _setup(hass, config_entry, tmp_path)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"pdf_folder_{config_entry.entry_id}")
+    mock_client.async_get_invoice_pdf.assert_not_called()
+
+
+def test_save_survives_a_share_lost_while_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def lost(self: Path, *_args, **_kwargs) -> None:
+        raise OSError(errno.EROFS, "Read-only file system", str(self))
+
+    monkeypatch.setattr(Path, "write_bytes", lost)
+    monkeypatch.setattr(Path, "unlink", lost)
+    assert pdf_archive.save(tmp_path, "Gaz.pdf", PDF) is False
+
+
+@pytest.mark.parametrize("remove", [False, True])
+async def test_issue_goes_away_with_the_option_or_the_entry(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+    tmp_path: Path,
+    remove: bool,
+) -> None:
+    await _setup(hass, config_entry, tmp_path / "nas")
+    issue = f"pdf_folder_{config_entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue)
+    if remove:
+        await hass.config_entries.async_remove(config_entry.entry_id)
+    else:
+        hass.config_entries.async_update_entry(config_entry, options={CONF_SAVE_PDF: False})
+        await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None
 
 
 @pytest.mark.parametrize(

@@ -25,7 +25,14 @@ W eBOK integracja widnieje na liście urządzeń jako „Home Assistant”. Gdy 
 
 **Opcje**: interwał odświeżania 1–24 h (domyślnie 6 h). Przycisk *Odśwież* i usługa `myorlen_ebok.refresh` pobierają dane od razu.
 
-**Zapisywanie faktur PDF** (domyślnie wyłączone): po zaznaczeniu *Zapisuj faktury PDF do folderu* wybierasz folder i datę, od której zapisywać faktury. Dysk sieciowy (NAS) dodaj wcześniej w *Ustawienia → System → Pamięć masowa* z zastosowaniem „Multimedia”; pojawi się jako `/media/nazwa`. Nowe faktury zapisują się przy każdym odświeżeniu, np. jako `2026-10 Gaz P_12345678_0010_26.pdf`. Faktura, której numer jest już w nazwie dowolnego pliku PDF w folderze, jest pomijana. Gdy folder jest niedostępny, pojawia się wpis w *Naprawach*, a encje działają dalej.
+**Zapisywanie faktur PDF** (domyślnie wyłączone): po zaznaczeniu *Zapisuj faktury PDF do folderu* wybierasz folder i datę, od której zapisywać faktury. Dysk sieciowy (NAS) dodaj wcześniej w *Ustawienia → System → Pamięć masowa* z zastosowaniem „Multimedia”; pojawi się jako `/media/nazwa`. Wybierz na nim podfolder, np. `/media/nazwa/gaz`: gdy dysk się odłączy, podfolder zniknie i faktury nie trafią na dysk lokalny. Nowe faktury zapisują się przy każdym odświeżeniu, np. jako `2026-10 Gaz P_12345678_0010_26.pdf`. Faktura, której numer jest już w nazwie dowolnego pliku PDF w folderze, jest pomijana. Gdy folder jest niedostępny, pojawia się wpis w *Naprawach*, a encje działają dalej.
+
+W Home Assistant Container (sam Docker) nie ma *Pamięci masowej*. Zamontuj dysk sieciowy na hoście i przekaż go do kontenera; `rslave` sprawia, że kontener zobaczy też dysk zamontowany później:
+
+```yaml
+volumes:
+  - /mnt/nas:/media/nas:rslave
+```
 
 ## Encje
 

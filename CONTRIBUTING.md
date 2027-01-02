@@ -16,6 +16,7 @@ custom_components/myorlen_ebok/
   coordinator.py   pobieranie wszystkich danych
   forecast.py      prognoza zużycia do szacowanego rachunku
   statistics.py    miesięczne zużycie w statystykach długoterminowych
+  pdf_archive.py   zapisywanie faktur PDF do folderu
   config_flow.py   dodawanie integracji, ponowne logowanie, opcje
   sensor.py, …     encje
   services.py      akcje: podanie odczytu, odświeżenie

@@ -70,13 +70,13 @@
       },
       "pdf": {
         "title": "Folder na faktury PDF",
-        "description": "Dysk sieciowy (NAS) dodasz w Ustawienia → System → Pamięć masowa → Dodaj magazyn sieciowy, z zastosowaniem „Multimedia”. Tam podajesz adres, login i hasło. Pojawi się tu jako /media/nazwa.",
+        "description": "Dysk sieciowy (NAS) dodasz w Ustawienia → System → Pamięć masowa → Dodaj magazyn sieciowy, z zastosowaniem „Multimedia”. Tam podajesz adres, login i hasło. Pojawi się tu jako /media/nazwa. W Home Assistant Container zamontuj dysk na hoście i przekaż go do kontenera jako wolumen w /media.",
         "data": {
           "pdf_folder": "Folder",
           "pdf_since": "Zapisuj faktury wystawione od"
         },
         "data_description": {
-          "pdf_folder": "Wybierz z listy albo wpisz własną ścieżkę. Brakujący ostatni folder zostanie utworzony.",
+          "pdf_folder": "Wybierz z listy albo wpisz własną ścieżkę. Na dysku sieciowym użyj podfolderu, np. /media/nazwa/gaz, aby po odłączeniu dysku nic nie zapisało się lokalnie. Brakujący ostatni folder zostanie utworzony.",
           "pdf_since": "Cofnij datę, aby pobrać też starsze faktury. Faktury, których numer jest już w nazwie pliku w folderze, są pomijane."
         }
       }

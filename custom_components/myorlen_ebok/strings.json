@@ -70,13 +70,13 @@
       },
       "pdf": {
         "title": "Folder for invoice PDFs",
-        "description": "Add a network drive (NAS) in Settings → System → Storage → Add network storage, with the usage \"Media\". That is where its address, username and password go. It appears here as /media/name.",
+        "description": "Add a network drive (NAS) in Settings → System → Storage → Add network storage, with the usage \"Media\". That is where its address, username and password go. It appears here as /media/name. In Home Assistant Container, mount the drive on the host and pass it to the container as a volume in /media.",
         "data": {
           "pdf_folder": "Folder",
           "pdf_since": "Save invoices issued since"
         },
         "data_description": {
-          "pdf_folder": "Choose from the list or enter a path. A missing last folder is created.",
+          "pdf_folder": "Choose from the list or enter a path. On a network drive use a subfolder, e.g. /media/name/gas, so that nothing is saved locally when the drive is disconnected. A missing last folder is created.",
           "pdf_since": "Choose an earlier date to download older invoices too. Invoices whose number is already in a file name in the folder are skipped."
         }
       }

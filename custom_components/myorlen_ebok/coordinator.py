@@ -87,6 +87,11 @@ STORAGE_VERSION = 1
 MAX_INVOICE_PAGES = 50
 
 
+def pdf_issue_id(entry_id: str) -> str:
+    """The repair issue about an unavailable folder for invoice PDFs."""
+    return f"pdf_folder_{entry_id}"
+
+
 def create_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     """When each invoice first showed up."""
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
@@ -156,7 +161,7 @@ class MyOrlenCoordinator(DataUpdateCoordinator[MyOrlenData]):
         options = self.config_entry.options
         since = date.fromisoformat(options[CONF_PDF_SINCE])
         folder = await run(pdf_archive.available_folder, options[CONF_PDF_FOLDER])
-        issue_id = f"pdf_folder_{self.config_entry.entry_id}"
+        issue_id = pdf_issue_id(self.config_entry.entry_id)
         if folder is None:
             ir.async_create_issue(
                 self.hass,

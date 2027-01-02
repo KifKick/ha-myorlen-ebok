@@ -7,7 +7,7 @@ import logging
 
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
@@ -15,7 +15,7 @@ from .api import MyOrlenClient
 from .auth import OrlenIdAuth
 from .config_flow import create_auth
 from .const import CONF_AUTH_METHOD, CONF_SESSION, DOMAIN, ORLEN_ID_KEEPALIVE
-from .coordinator import MyOrlenConfigEntry, MyOrlenCoordinator, create_store
+from .coordinator import MyOrlenConfigEntry, MyOrlenCoordinator, create_store, pdf_issue_id
 from .errors import MyOrlenAuthError, MyOrlenError
 from .frontend import async_register_card
 from .services import async_setup_services
@@ -63,6 +63,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: MyOrlenConfigEntry) -> b
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MyOrlenConfigEntry) -> bool:
+    # Saving may be off after a reload; if not, the next update reports the folder again.
+    ir.async_delete_issue(hass, DOMAIN, pdf_issue_id(entry.entry_id))
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

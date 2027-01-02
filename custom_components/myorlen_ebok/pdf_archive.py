@@ -3,6 +3,7 @@
 A failure here only logs a warning: sensors must not depend on the folder.
 """
 
+from contextlib import suppress
 from datetime import date, timedelta
 import logging
 import os
@@ -66,10 +67,11 @@ def prepare_folder(folder: str) -> str | None:
 
 
 def available_folder(folder: str) -> Path | None:
-    """Return the folder if it exists. Never create it: a missing one means the share is not mounted."""
+    """Return the folder if it is writable. Never create it: a missing one means no share is mounted."""
     path = Path(folder)
     try:
-        if path.is_dir():
+        # The mount point of a lost share may stay behind as a read-only folder.
+        with TemporaryFile(dir=path, prefix="."):
             return path
     except OSError:
         pass
@@ -128,6 +130,8 @@ def save(folder: Path, name: str, content: bytes) -> bool:
     except OSError as error:
         # The error text would contain the file name, and so the invoice number.
         _LOGGER.warning("Unable to save an invoice PDF (%s)", type(error).__name__)
-        temporary.unlink(missing_ok=True)
+        # Fails too when the share is gone or read-only.
+        with suppress(OSError):
+            temporary.unlink(missing_ok=True)
         return False
     return True
