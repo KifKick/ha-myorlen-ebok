@@ -60,12 +60,31 @@
       "init": {
         "title": "Opcje myORLEN eBOK",
         "data": {
-          "update_interval": "Interwał odświeżania"
+          "update_interval": "Interwał odświeżania",
+          "save_pdf": "Zapisuj faktury PDF do folderu"
         },
         "data_description": {
-          "update_interval": "Jak często pobierać dane z eBOK. Faktury i statusy płatności zmieniają się najwyżej kilka razy dziennie."
+          "update_interval": "Jak często pobierać dane z eBOK. Faktury i statusy płatności zmieniają się najwyżej kilka razy dziennie.",
+          "save_pdf": "Po włączeniu w następnym kroku wybierzesz folder."
+        }
+      },
+      "pdf": {
+        "title": "Folder na faktury PDF",
+        "description": "Dysk sieciowy (NAS) dodasz w Ustawienia → System → Pamięć masowa → Dodaj magazyn sieciowy, z zastosowaniem „Multimedia”. Tam podajesz adres, login i hasło. Pojawi się tu jako /media/nazwa. W Home Assistant Container zamontuj dysk na hoście i przekaż go do kontenera jako wolumen w /media.",
+        "data": {
+          "pdf_folder": "Folder",
+          "pdf_since": "Zapisuj faktury wystawione od"
+        },
+        "data_description": {
+          "pdf_folder": "Wybierz z listy albo wpisz własną ścieżkę. Na dysku sieciowym użyj podfolderu, np. /media/nazwa/gaz, aby po odłączeniu dysku nic nie zapisało się lokalnie. Brakujący ostatni folder zostanie utworzony.",
+          "pdf_since": "Cofnij datę, aby pobrać też starsze faktury. Faktury, których numer jest już w nazwie pliku w folderze, są pomijane."
         }
       }
+    },
+    "error": {
+      "folder_not_allowed": "Home Assistant nie ma dostępu do tego folderu. Użyj folderu w /media.",
+      "folder_not_found": "Nie ma takiego folderu.",
+      "folder_not_writable": "Nie można zapisywać w tym folderze. Sprawdź uprawnienia konta do dysku sieciowego."
     }
   },
   "selector": {
@@ -187,6 +206,12 @@
     },
     "request_failed": {
       "message": "Zapytanie do eBOK nie powiodło się: {error}"
+    }
+  },
+  "issues": {
+    "pdf_folder_unavailable": {
+      "title": "Folder na faktury jest niedostępny",
+      "description": "Nie można otworzyć folderu {folder}. Sprawdź, czy dysk sieciowy działa. Faktury zapiszą się same, gdy folder wróci."
     }
   }
 }

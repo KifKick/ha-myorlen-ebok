@@ -9,7 +9,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_SESSION
+from .const import CONF_PDF_FOLDER, CONF_SESSION
 from .coordinator import MyOrlenConfigEntry
 
 # Invoice numbers carry the customer number; meter and agreement numbers identify
@@ -18,6 +18,7 @@ TO_REDACT = {
     CONF_USERNAME,
     CONF_PASSWORD,
     CONF_SESSION,
+    CONF_PDF_FOLDER,
     "agreement_number",
     "bank_account",
     "document",

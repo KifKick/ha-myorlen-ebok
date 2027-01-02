@@ -12,12 +12,21 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from . import pdf_archive
 from .api import MyOrlenClient
-from .const import CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL, DOMAIN
+from .const import (
+    CONF_PDF_FOLDER,
+    CONF_PDF_SINCE,
+    CONF_SAVE_PDF,
+    CONF_UPDATE_INTERVAL,
+    DEFAULT_UPDATE_INTERVAL,
+    DOMAIN,
+)
 from .errors import MyOrlenAuthError, MyOrlenError
 from .forecast import Forecast, forecast_reading
 from .models import (
@@ -75,6 +84,12 @@ class MyOrlenData:
 
 
 STORAGE_VERSION = 1
+MAX_INVOICE_PAGES = 50
+
+
+def pdf_issue_id(entry_id: str) -> str:
+    """The repair issue about an unavailable folder for invoice PDFs."""
+    return f"pdf_folder_{entry_id}"
 
 
 def create_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -111,6 +126,7 @@ class MyOrlenCoordinator(DataUpdateCoordinator[MyOrlenData]):
         self.client = client
         self._store = create_store(hass, entry.entry_id)
         self._stored: dict[str, Any] = {}
+        self._pdf_task: asyncio.Task[None] | None = None
 
     async def _async_setup(self) -> None:
         self._stored = await self._store.async_load() or {}
@@ -131,7 +147,83 @@ class MyOrlenCoordinator(DataUpdateCoordinator[MyOrlenData]):
             async_import_monthly_usage(self.hass, meter, months)
         data.first_seen = self._first_seen(data.invoices)
         await self._store.async_save(self._stored)
+        if self.config_entry.options.get(CONF_SAVE_PDF) and (
+            self._pdf_task is None or self._pdf_task.done()
+        ):
+            self._pdf_task = self.config_entry.async_create_background_task(
+                self.hass, self._async_save_pdfs(data.invoices), f"{DOMAIN}_save_pdfs"
+            )
         return data
+
+    async def _async_save_pdfs(self, invoices: list[Invoice]) -> None:
+        """Save invoices to the folder chosen in the options; never fails the update."""
+        run = self.hass.async_add_executor_job
+        options = self.config_entry.options
+        since = date.fromisoformat(options[CONF_PDF_SINCE])
+        folder = await run(pdf_archive.available_folder, options[CONF_PDF_FOLDER])
+        issue_id = pdf_issue_id(self.config_entry.entry_id)
+        if folder is None:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="pdf_folder_unavailable",
+                translation_placeholders={"folder": options[CONF_PDF_FOLDER]},
+            )
+            return
+        ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        try:
+            invoices = await self._async_invoices_since(invoices, since)
+        except MyOrlenError as err:
+            _LOGGER.warning("Unable to list older invoices (%s); will retry", err)
+        saved = failed = 0
+        for invoice in reversed(invoices):
+            if invoice.issue_date is None or invoice.issue_date < since:
+                continue
+            try:
+                if await run(pdf_archive.is_saved, folder, invoice.number):
+                    continue
+            except OSError as err:
+                _LOGGER.warning("Unable to read the folder (%s); will retry", type(err).__name__)
+                return
+            name = pdf_archive.file_name(
+                "Gaz korekta" if invoice.is_credit_note else "Gaz",
+                invoice.number,
+                invoice.period_start,
+                invoice.period_end,
+                invoice.issue_date,
+            )
+            try:
+                content = await self.client.async_get_invoice_pdf(invoice.number)
+            except MyOrlenAuthError as err:
+                _LOGGER.warning("Unable to save invoice PDFs (%s); will retry", err)
+                return
+            except MyOrlenError as err:
+                _LOGGER.debug("No PDF of an invoice: %s", err)
+                failed += 1
+                continue
+            if await run(pdf_archive.save, folder, name, content):
+                saved += 1
+            else:
+                failed += 1
+        if saved or failed:
+            level = logging.WARNING if failed else logging.INFO
+            _LOGGER.log(level, "Invoice PDFs: %s saved, %s unavailable", saved, failed)
+
+    async def _async_invoices_since(self, invoices: list[Invoice], since: date) -> list[Invoice]:
+        """Read further pages of the list until the chosen date; the update reads only the first."""
+        found = {invoice.number: invoice for invoice in invoices}
+        for page in range(2, MAX_INVOICE_PAGES + 1):
+            if any(i.issue_date and i.issue_date < since for i in found.values()):
+                break
+            new = [i for i in await self.client.async_get_invoices(page) if i.number not in found]
+            if not new:
+                break
+            found.update((i.number, i) for i in new)
+        _LOGGER.debug("Invoices listed: %s", len(found))
+        return sorted(found.values(), key=lambda i: i.issue_date or date.min, reverse=True)
 
     def _first_seen(self, invoices: list[Invoice]) -> dict[str, datetime | None]:
         """Remember when each invoice first showed up; forget unlisted ones."""

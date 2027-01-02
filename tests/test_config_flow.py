@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from homeassistant import config_entries
@@ -17,6 +18,9 @@ from custom_components.myorlen_ebok.const import (
     AUTH_PASSWORD,
     BASE_URL,
     CONF_AUTH_METHOD,
+    CONF_PDF_FOLDER,
+    CONF_PDF_SINCE,
+    CONF_SAVE_PDF,
     CONF_SESSION,
     CONF_UPDATE_INTERVAL,
     DOMAIN,
@@ -197,4 +201,44 @@ async def test_options(hass: HomeAssistant, config_entry: MockConfigEntry) -> No
             result["flow_id"], {CONF_UPDATE_INTERVAL: 3}
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.options == {CONF_UPDATE_INTERVAL: 3}
+    assert config_entry.options == {CONF_UPDATE_INTERVAL: 3, CONF_SAVE_PDF: False}
+
+
+async def test_options_pdf_folder(
+    hass: HomeAssistant, config_entry: MockConfigEntry, tmp_path: Path
+) -> None:
+    media = tmp_path / "media"
+    (media / "nas").mkdir(parents=True)
+    www = tmp_path / "www"
+    www.mkdir()
+    hass.config.config_dir = str(tmp_path)
+    hass.config.allowlist_external_dirs = {str(media), str(www)}
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    with _no_setup():
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_UPDATE_INTERVAL: 3, CONF_SAVE_PDF: True}
+        )
+        assert result["step_id"] == "pdf"
+        for folder, error in (
+            ("/etc", "folder_not_allowed"),
+            # Files in www are served without a login.
+            (str(www), "folder_not_allowed"),
+            (str(media / "missing" / "gas"), "folder_not_found"),
+        ):
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], {CONF_PDF_FOLDER: folder, CONF_PDF_SINCE: "2026-10-01"}
+            )
+            assert result["errors"] == {CONF_PDF_FOLDER: error}
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {CONF_PDF_FOLDER: f"{media}/nas/gas/", CONF_PDF_SINCE: "2026-10-01"},
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options == {
+        CONF_UPDATE_INTERVAL: 3,
+        CONF_SAVE_PDF: True,
+        CONF_PDF_FOLDER: f"{media}/nas/gas",
+        CONF_PDF_SINCE: "2026-10-01",
+    }
+    assert (media / "nas" / "gas").is_dir()
